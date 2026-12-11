@@ -15,5 +15,7 @@ def unsupported_puppetserver_upgrade
     true
   when 'Debian'
     ENV['BEAKER_PUPPET_COLLECTION'] == 'puppet8' && host_inventory['facter']['os']['release']['major'] == '12'
+  when 'Ubuntu'
+    host_inventory['facter']['os']['release']['major'] == '26.04'
   end
 end

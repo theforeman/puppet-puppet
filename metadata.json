@@ -89,7 +89,9 @@
       "operatingsystem": "Ubuntu",
       "operatingsystemrelease": [
         "20.04",
-        "22.04"
+        "22.04",
+        "24.04",
+        "26.04"
       ]
     },
     {
