@@ -54,12 +54,22 @@ puppet::server::foreman::katello: true
 
 Then the `foreman_ssl_{ca,cert,key}` parameters are ignored and `certs::puppet` is used as a source.
 
-## PuppetDB integration
+## PuppetDB / OpenVoxDB integration
 
-The Puppet server can be configured to export catalogs and reports to a PuppetDB instance, using the puppetlabs/puppetdb module.
-Use its `puppetdb::server` class to install the PuppetDB server and this module to configure the Puppet server to connect to PuppetDB.
+The Puppet server can be configured to export catalogs and reports to a PuppetDB or OpenVoxDB instance.
+OpenVoxDB is a drop-in replacement for PuppetDB.
+Choose one of the following, each backed by its own module and wrapper class of this module:
 
-Requires [puppetlabs/puppetdb](https://forge.puppetlabs.com/puppetlabs/puppetdb)
+| Implementation | Module                                                                  | This module's class         |
+|----------------|-------------------------------------------------------------------------|-----------------------------|
+| PuppetDB       | [puppetlabs/puppetdb](https://forge.puppetlabs.com/puppetlabs/puppetdb) | `puppet::server::puppetdb`  |
+| OpenVoxDB      | [puppet/openvoxdb](https://forge.puppet.com/modules/puppet/openvoxdb)   | `puppet::server::openvoxdb` |
+
+Both modules use the same class parameters, and so do both wrapper classes.
+Use the server class of the chosen module (`puppetdb::server` or `openvoxdb::server`) to install the database server and this module to configure the Puppet server to connect to it.
+Only declare one of the two wrapper classes.
+
+For either implementation, set `server_reports` and `server_storeconfigs` on the `puppet` class:
 
 ```puppet
 class { 'puppet':
@@ -67,21 +77,24 @@ class { 'puppet':
   server_reports      => 'puppetdb,foreman',
   server_storeconfigs => true,
 }
+```
+
+The examples below show only the integration, which is the same apart from the class names.
+They don't install the database server.
+
+### PuppetDB
+
+Requires [puppetlabs/puppetdb](https://forge.puppetlabs.com/puppetlabs/puppetdb)
+
+```puppet
 class { 'puppet::server::puppetdb':
   server => 'mypuppetdb.example.com',
 }
 ```
 
-Above example manages Puppetserver + PuppetDB integration.
-It won't install the PuppetDB.
-To do so, you also need the `puppetdb` class
+To also install PuppetDB, you need the `puppetdb` class
 
 ```puppet
-class { 'puppet':
-  server              => true,
-  server_reports      => 'puppetdb,foreman',
-  server_storeconfigs => true,
-}
 include puppetdb
 class { 'puppet::server::puppetdb':
   server => 'mypuppetdb.example.com',
@@ -89,7 +102,52 @@ class { 'puppet::server::puppetdb':
 ```
 
 Then the PuppetDB module will also configure postgresql and setup the database.
-If you want to manage postgresql installation on your own:
+To manage postgresql on your own, see [Managing PostgreSQL yourself](#managing-postgresql-yourself).
+
+Make sure your PuppetDB ciphers are compatible with your Puppet server ciphers, ie that the two following parameters match:
+
+```
+puppet::server::cipher_suites
+puppetdb::server::cipher_suites
+```
+
+To use the OpenVoxProject packages with the PuppetDB module see [OpenVoxProject packages](#openvoxproject-packages) below.
+
+### OpenVoxDB
+
+Requires [puppet/openvoxdb](https://forge.puppet.com/modules/puppet/openvoxdb)
+
+```puppet
+class { 'puppet::server::openvoxdb':
+  server => 'mypuppetdb.example.com',
+}
+```
+
+To also install OpenVoxDB, you need the `openvoxdb` class
+
+```puppet
+include openvoxdb
+class { 'puppet::server::openvoxdb':
+  server => 'mypuppetdb.example.com',
+}
+```
+
+Then the OpenVoxDB module will also configure postgresql and setup the database.
+To manage postgresql on your own, see [Managing PostgreSQL yourself](#managing-postgresql-yourself).
+
+Make sure your OpenVoxDB ciphers are compatible with your Puppet server ciphers, ie that the two following parameters match:
+
+```
+puppet::server::cipher_suites
+openvoxdb::server::cipher_suites
+```
+
+The `openvoxdb` module installs the OpenVoxProject packages by default.
+
+### Managing PostgreSQL yourself
+
+Both modules configure postgresql and set up the database by default.
+To manage the postgresql installation on your own, declare it first:
 
 ```puppet
 class { 'postgresql::globals':
@@ -106,6 +164,11 @@ postgresql::server::extension { 'pg_trgm':
   require  => Postgresql::Server::Db['puppetdb'],
   before   => Service['puppetdb'],
 }
+```
+
+Then declare the database class of your choice with `manage_dbserver => false`:
+
+```puppet
 class { 'puppetdb':
   manage_dbserver => false,
 }
@@ -114,16 +177,20 @@ class { 'puppet::server::puppetdb':
 }
 ```
 
-Above code will install Puppetserver/PuppetDB/PostgreSQL on a single server.
+```puppet
+class { 'openvoxdb':
+  manage_dbserver => false,
+}
+class { 'puppet::server::openvoxdb':
+  server => 'mypuppetdb.example.com',
+}
+```
+
+Above code will install Puppetserver/PuppetDB (or OpenVoxDB)/PostgreSQL on a single server.
 It will use the upstream postgresql repositories.
 It was tested on Ubuntu.
 
-Please also make sure your puppetdb ciphers are compatible with your puppet server ciphers, ie that the two following parameters match:
-
-```
-puppet::server::cipher_suites
-puppetdb::server::cipher_suites
-```
+### OpenVoxProject packages
 
 By default, the Perforce packages are used.
 [Since November 2024, they don't receive updates anymore](https://www.puppet.com/blog/open-source-puppet-updates-2025).
@@ -133,6 +200,7 @@ To use the new [OpenVoxProject packages](https://voxpupuli.org/openvox/), update
 ---
 puppet::client_package: openvox-agent
 puppet::server_package: openvox-server
+
 puppetdb::puppetdb_package: openvoxdb
 puppetdb::master::config::terminus_package: openvoxdb-termini
 ```
